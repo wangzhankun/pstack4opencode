@@ -22,11 +22,8 @@ opencode plugin list
 ### 更新与卸载
 
 ```bash
-# 更新所有可更新的包插件
+# 检查并更新所有可更新的包插件
 opencode plugin update
-
-# 或只更新本插件
-opencode plugin update github:wangzhankun/pstack4opencode
 
 # 卸载，使用安装时的完整 package specifier
 opencode plugin remove github:wangzhankun/pstack4opencode
