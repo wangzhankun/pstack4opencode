@@ -1,0 +1,41 @@
+{
+  "name": "pstack4opencode",
+  "version": "0.1.0",
+  "description": "Pstack engineering skills and playbooks for OpenCode V2.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wangzhankun/pstack4opencode.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "skills",
+    "agents",
+    "assets",
+    "OPENCODE.md",
+    "LICENSE",
+    "UPSTREAM.md",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "validate": "node scripts/validate.ts",
+    "check": "npm run validate && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.7",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}
