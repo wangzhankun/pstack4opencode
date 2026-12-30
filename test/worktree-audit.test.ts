@@ -7,7 +7,7 @@ import test from "node:test";
 
 const script = resolve("skills/poteto-mode/scripts/worktree-audit.sh");
 
-test("worktree audit requires complete PR and session evidence", async (t) => {
+test("worktree audit requires complete PR and session evidence", { skip: process.platform === "win32" && "Requires POSIX Bash" }, async (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "worktree-audit-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, "bin");

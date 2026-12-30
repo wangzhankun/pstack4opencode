@@ -81,7 +81,8 @@ for (const executable of [
 ]) {
   try {
     const info = await stat(path.join(root, executable));
-    check((info.mode & 0o111) !== 0, `${executable}: executable bit was lost`);
+    check(info.isFile(), `${executable}: expected a file`);
+    if (process.platform !== "win32") check((info.mode & 0o111) !== 0, `${executable}: executable bit was lost`);
   } catch {
     failures.push(`${executable}: required executable is missing`);
   }
