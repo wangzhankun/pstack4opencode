@@ -19,6 +19,15 @@ test("npm package contains runtime resources but no nested node_modules", async 
   const paths = new Set(files.map((file) => file.path));
   assert.ok(paths.has("src/index.ts"));
   assert.ok(paths.has("OPENCODE.md"));
+  for (const file of [
+    "docs/guide/README.md",
+    "docs/guide/zh/README.md",
+    "automations/benny/FOR_AGENTS.md",
+    "automations/benny/skills/setup-benny/SKILL.md",
+    "skills/poteto-mode/scripts/checkpoint.mjs",
+    "skills/reflect/assets/extension/scripts/base.mjs",
+    "upstream.json",
+  ]) assert.ok(paths.has(file), `Missing packaged resource: ${file}`);
   const directory = "skills/poteto-mode/playbooks/";
   const expected = readdirSync(directory).filter(name => name.endsWith(".md")).map(name => directory + name);
   assert.deepEqual([...paths].filter(name => name.startsWith(directory) && name.endsWith(".md")).sort(), expected.sort());

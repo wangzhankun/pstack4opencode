@@ -4,6 +4,10 @@
 
 插件只负责注册原生技能、子代理和命令。技能正文、playbooks、references 与辅助脚本仍按原目录保存。上游版本和移植基线见 [UPSTREAM.md](UPSTREAM.md)，许可证见 [LICENSE](LICENSE)。
 
+[OpenCode 中文指南](docs/guide/zh/README.md) 涵盖安装、任务路由、验证、交付和无人值守执行。也可以用 `/pstack-help` 查询具体步骤。[英文原版](docs/guide/README.md) 保留了官方的 Cursor 示例，平台命令以中文版为准。
+
+[Benny](automations/benny/README.md) 是可选的问题分诊和复现流程，默认不加载。先用示例离线试跑，再按需接入 Slack、工单系统和测试环境。
+
 ## 环境要求
 
 - 使用支持 V2 插件 API 的 OpenCode。安装集成测试覆盖 **2.6.7** 和 **2.7.0**。
@@ -110,6 +114,7 @@ node /path/to/pstack4opencode/skills/setup-pstack/scripts/check-models.mjs
 - 子代理在后台运行，主会话等待结果、审核报告并验证合并后的工作。
 - 并行写任务使用独立 worktree 或互不重叠的输出目录。
 - 历史恢复先用 OpenCode CLI 筛选会话，再用消息 API 读取相关正文。`--sanitize` 会隐藏正文，仅适合分享脱敏诊断信息。
+- 长任务用[持久化检查点](skills/poteto-mode/references/checkpoint.md)保存任务范围、分支和决策记录。默认目录为 `${XDG_STATE_HOME:-$HOME/.local/state}/pstack/runs`，恢复后重新确认当前权限。
 - PR 监控脚本使用 Bun 和 GitHub CLI，依赖随插件安装。没有 Bun 时，用 `gh pr checks <pr>` 查看一次状态，加 `--watch` 等待 CI。
 - worktree 审计需要 Bash、Python 3、OpenCode CLI 和 `origin` 或 `gh`。记录缺失、解析失败或达到查询条数上限时，PR 显示 `unknown` 或最近会话显示 `-`。这类工作树不会标为 `safe`。删除前仍须检查实际使用情况。
 - statechart 的形式化验证运行时见 [技能说明](skills/statechart/SKILL.md)。
