@@ -22,13 +22,15 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts test/*.test.mjs",
+    "test:opencode": "python3 scripts/test-opencode.py",
     "typecheck": "tsc --noEmit",
     "validate": "node scripts/validate.ts",
     "check": "npm run validate && npm run typecheck && npm test"
   },
   "dependencies": {
     "@opencode/plugin": "2.6.7",
+    "commander": "14.0.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {

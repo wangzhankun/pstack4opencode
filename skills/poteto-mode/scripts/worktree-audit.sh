@@ -47,53 +47,67 @@ origin/*) git fetch origin "+refs/heads/${base#origin/}:refs/remotes/$base" --qu
 esac
 git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 || { echo "error: base ref not found: $base" >&2; exit 1; }
 
-# PR state by branch, fetched once as [{number, state, head}] with a lowercase
-# state. Origin when its CLI can read this repo's PRs, otherwise gh. Empty when
-# neither can.
-prs=$(mktemp)
-if command -v origin >/dev/null 2>&1 \
-	&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
-		--json number,status,headRef 2>/dev/null); then
-	printf '%s' "$raw" | jq '[.[] | {number, state: .status, head: .headRef}]' > "$prs" 2>/dev/null
-elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
-	--json number,state,headRefName 2>/dev/null); then
-	printf '%s' "$raw" | jq '[.[] | {number, state: (.state | ascii_downcase), head: .headRefName}]' > "$prs" 2>/dev/null
-fi
-[ -s "$prs" ] || echo "[]" > "$prs"
-
-# Index OpenCode session metadata through the public CLI. Worktrees of one
-# project share its canonical project, so their session directories are visible
-# here. Never read OpenCode's database directly. Missing history is not fatal:
-# LAST_CHAT stays "-" and the playbook requires a live usage check.
-sessions=$(mktemp)
-sessions_json=$(mktemp)
-trap 'rm -f "$prs" "$sessions" "$sessions_json"' EXIT
-if command -v opencode >/dev/null 2>&1 \
-	&& raw_sessions=$(opencode session list --max-count 1000 --format json 2>/dev/null); then
-	printf '%s' "$raw_sessions" > "$sessions_json"
-	if ! python3 - "$sessions_json" > "$sessions" <<'PYTHON'
+index_list() {
+	command -v python3 >/dev/null 2>&1 || return 1
+	python3 -I - "$1" <<'PYTHON'
 import datetime
 import json
+import subprocess
 import sys
 
-with open(sys.argv[1], encoding="utf-8") as stream:
-    sessions = json.load(stream)
-latest = {}
-for session in sessions:
-    try:
-        cwd = session["directory"]
-        timestamp = int(session["updated"]) // 1000
-        latest[cwd] = max(latest.get(cwd, 0), timestamp)
-    except (ValueError, KeyError, TypeError, AttributeError):
-        continue
-for cwd, timestamp in latest.items():
-    print(timestamp, datetime.date.fromtimestamp(timestamp), cwd, sep="\t")
+limit = 1000
+
+def fetch(*args):
+    return subprocess.check_output(args, stderr=subprocess.DEVNULL)
+
+def key(value):
+    if not isinstance(value, str) or not value or any(c in value for c in "\t\r\n\0"):
+        raise ValueError
+    return value
+
+try:
+    sessions = sys.argv[1] == "sessions"
+    if sessions:
+        raw = fetch("opencode", "session", "list", "--max-count", str(limit), "--format", "json")
+    else:
+        args = ("pr", "list", "--author", "@me", "--state", "all", "--limit", str(limit), "--json")
+        try:
+            raw = fetch("origin", *args, "number,status,headRef")
+            state_key, head_key = "status", "headRef"
+        except (OSError, subprocess.CalledProcessError):
+            raw = fetch("gh", *args, "number,state,headRefName")
+            state_key, head_key = "state", "headRefName"
+    rows = json.loads(raw)
+    if not isinstance(rows, list) or len(rows) >= limit:
+        raise ValueError
+    for row in rows:
+        if sessions:
+            directory = key(row["directory"])
+            updated = row["updated"]
+            if not directory.startswith("/") or type(updated) is not int or updated < 1000:
+                raise ValueError
+            timestamp = updated // 1000
+            print(timestamp, datetime.date.fromtimestamp(timestamp), directory, sep="\t")
+        else:
+            branch = key(row[head_key])
+            number = row["number"]
+            state = key(row[state_key]).lower()
+            if type(number) is not int or number <= 0 or state not in ("open", "draft", "closed", "merged"):
+                raise ValueError
+            print(branch, f"#{number}/{state}", sep="\t")
+except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError, OverflowError):
+    sys.exit(1)
 PYTHON
-	then
-		echo "warn: could not parse OpenCode sessions; LAST_CHAT will be unknown" >&2
-	fi
-else
-	echo "warn: OpenCode sessions unavailable; LAST_CHAT will be unknown" >&2
+}
+
+prs_known=yes
+if ! prs=$(index_list prs); then
+	prs_known=no
+	echo "warn: PR list unavailable, invalid or possibly truncated; PR will be unknown" >&2
+fi
+if ! sessions=$(index_list sessions); then
+	sessions=""
+	echo "warn: OpenCode sessions unavailable, invalid or possibly truncated; LAST_CHAT will be unknown" >&2
 fi
 now=$(date +%s)
 
@@ -127,23 +141,33 @@ git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt
 			|| remote="ahead$(git -C "$wt" rev-list --count "origin/$branch..HEAD" 2>/dev/null)"
 	else remote=no-remote; fi
 
-	pr=$([ -n "$branch" ] && jq -r --arg b "$branch" \
-		'.[] | select(.head==$b) | "#\(.number)/\(.state)"' "$prs" 2>/dev/null | head -1)
-	[ -z "$pr" ] && pr="-"
+	pr=unknown
+	if [ "$prs_known" = yes ] && [ -n "$branch" ]; then
+		pr=$(branch="$branch" awk -F '\t' '
+			$1 == ENVIRON["branch"] {
+				if (!pr) pr = $2
+				if ($2 ~ /\/(open|draft)$/) { pr = $2; exit }
+			}
+			END { print pr ? pr : "-" }
+		' <<< "$prs") || pr=unknown
+	fi
 
-	read -r last_ts last < <(awk -F '\t' -v root="$wt" '
-        ($3 == root || index($3, root "/") == 1) && $1 > latest {
-            latest = $1
-            day = $2
-        }
-        END { print latest + 0, (day ? day : "-") }
-    ' "$sessions")
-	recent=$([ "$last_ts" -gt 0 ] 2>/dev/null && [ $(( (now - last_ts) / 86400 )) -le 4 ] && echo yes || echo no)
+	read -r last recent < <(root="$wt" awk -F '\t' -v now="$now" '
+		BEGIN { root = ENVIRON["root"] }
+		($3 == root || index($3, root "/") == 1) && $1 > latest {
+			latest = $1
+			day = $2
+		}
+		END {
+			if (day) print day, (now - latest < 5 * 86400 ? "yes" : "no")
+			else print "- unknown"
+		}
+	' <<< "$sessions") || { last="-"; recent=unknown; }
 
 	case "$dirty" in wip:*|untracked:*|unknown) bucket=hold-wip ;; *)
 		case "$pr" in */open|*/draft) bucket=hold-open-pr ;; *)
 			if [ "$recent" = yes ]; then bucket=verify-recent-chat
-			elif [ "$merged" = YES ]; then bucket=safe
+			elif [ "$merged" = YES ] && [ "$pr" != unknown ] && [ "$recent" = no ]; then bucket=safe
 			else bucket=review; fi ;;
 		esac ;;
 	esac

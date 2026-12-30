@@ -9,9 +9,11 @@ permissions:
 
 jobs:
   plugin:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         node: ["22.18.0", "24"]
     steps:
       - uses: actions/checkout@v4
@@ -21,3 +23,40 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+
+  installed:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        opencode: ["2.6.7", "2.7.0"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts "@opencode/cli-linux-x64@${{ matrix.opencode }}"
+          echo "$RUNNER_TEMP/cli/node_modules/@opencode/cli-linux-x64/bin" >> "$GITHUB_PATH"
+      - run: npm run test:opencode
+
+  watcher:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: npm ci
+      - run: node --test test/watch-pr.test.ts
+      - working-directory: skills/poteto-mode/scripts
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
