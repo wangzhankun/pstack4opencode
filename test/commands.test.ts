@@ -10,7 +10,7 @@ interface RecordedCommand {
     sessionID: never;
     prompt: {
       text: string;
-      skills?: Array<{ id: string }>;
+      skills?: Array<{ id: string; mention?: { start: number; end: number; text: string } }>;
       files?: Array<{ uri: string }>;
     };
     delivery: "steer" | "queue";
@@ -65,6 +65,20 @@ test("commands preserve arguments and attachments while selecting exactly one ta
   assert.equal(prompts[0].delivery, "queue");
   assert.deepEqual(prompts[0].files, [{ uri: "file:///repo/test.ts" }]);
   assert.deepEqual(prompts[0].skills, [{ id: "existing-skill" }, { id: "pstack-poteto-mode" }]);
+});
+
+test("nonempty commands retain whitespace and the selected skill's mention", async () => {
+  const { commands, prompts } = await commandFixture();
+  const text = "   @pstack-poteto-mode check  ";
+  const mention = { start: 3, end: 22, text: "@pstack-poteto-mode" };
+  const skill = { id: "pstack-poteto-mode", mention };
+  await commands[0].execute({
+    sessionID: "ses_test" as never,
+    prompt: { text, skills: [skill] },
+    delivery: "steer",
+  });
+  assert.equal(prompts[0].text, text);
+  assert.deepEqual(prompts[0].skills, [skill]);
 });
 
 test("an empty command gets an actionable default prompt", async () => {
