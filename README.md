@@ -6,9 +6,9 @@
 
 ## 环境要求
 
-- 支持 V2 插件 API 的 OpenCode，首个版本以 **OpenCode 2.6.7** 验证。
+- 使用支持 V2 插件 API 的 OpenCode。安装集成测试覆盖 **2.6.7** 和 **2.7.0**。
 - GitHub 在线安装需要 Git 和网络访问。
-- 正常安装和加载不需要 Bun。只有部分上游辅助脚本需要 Bun、Python 3、jq、GitHub CLI、TLA+ 或 Lean，具体取决于所用工作流。
+- 正常安装和加载不需要 Bun。辅助脚本按工作流使用 Node.js、Bun、Python 3、GitHub CLI、TLA+ 或 Lean。
 
 ## 从 GitHub 安装
 
@@ -93,15 +93,25 @@ opencode plugin remove github:wangzhankun/pstack4opencode
 
 也可以把 `variant` 作为独立字段，但它必须与 `model` 同时出现，并与模型字符串中已有的 `#variant` 一致。这些设置只在当前子代理工具支持模型选择且目标模型可用时生效。多模型评审会记录实际模型；环境只提供一个模型时不会声称完成了多模型比较。
 
+角色优先级见 [OpenCode 委派规则](OPENCODE.md#delegation)。机械修改使用 `swarm workers`，涉及设计取舍的重构使用 `refactoring`。未配置的角色继承父会话设置。
+
+在目标项目目录中运行校验器。把下方路径替换为插件实际安装路径。需要 Node.js 22.18 或更高版本及已加载项目的 OpenCode 服务。
+
+```bash
+node /path/to/pstack4opencode/skills/setup-pstack/scripts/check-models.mjs
+```
+
+校验器只读取配置和当前项目的模型目录。输出中的 `null` 表示继承。也可在命令末尾传入候选 JSON 文件路径，在替换现有配置前检查角色、模型及推理选项。
+
 ## 执行规则与依赖
 
 所有工作流共享 [OPENCODE.md](OPENCODE.md) 中的权限、子代理、历史会话和验证规则。
 
 - 子代理在后台运行，主会话等待结果、审核报告并验证合并后的工作。
 - 并行写任务使用独立 worktree 或互不重叠的输出目录。
-- 历史恢复使用 OpenCode session CLI/API，不读取 Codex 会话目录，也不直接访问 OpenCode 数据库。
-- PR 监控脚本使用 Bun 和 GitHub CLI；缺少 Bun 时可用 GitHub CLI 检查。
-- worktree 审计使用 Bash、Python 3 和 OpenCode session CLI，读取 PR 数据还需要 jq；会话不可用时会明确降级为未知状态。
+- 历史恢复先用 OpenCode CLI 筛选会话，再用消息 API 读取相关正文。`--sanitize` 会隐藏正文，仅适合分享脱敏诊断信息。
+- PR 监控脚本使用 Bun 和 GitHub CLI，依赖随插件安装。没有 Bun 时，用 `gh pr checks <pr>` 查看一次状态，加 `--watch` 等待 CI。
+- worktree 审计需要 Bash、Python 3、OpenCode CLI 和 `origin` 或 `gh`。记录缺失、解析失败或达到查询条数上限时，PR 显示 `unknown` 或最近会话显示 `-`。这类工作树不会标为 `safe`。删除前仍须检查实际使用情况。
 - statechart 的形式化验证运行时见 [技能说明](skills/statechart/SKILL.md)。
 
 ## 本地开发
@@ -118,7 +128,9 @@ npm run check
 1. 60 个技能、22 个 playbooks、2 个角色和命令目标的结构校验。
 2. Markdown 相对链接、技能引用、可执行位和 Codex 遗留检查。
 3. TypeScript 类型检查。
-4. Node 内置测试，不依赖 Bun。
+4. Node 内置测试，包括模型配置、安装目录启动、工作树审计和 [22 个工作流场景](test/playbooks.md) 的完整性检查。Windows 跳过依赖 POSIX Bash 的审计测试。场景检查不执行模型任务。
+
+在 Linux 上安装 OpenCode 和 Python 3 后，可运行 `npm run test:opencode`。它会打包插件，在临时目录中安装并启动独立服务，验证注册、命令参数、会话消息、配置重载及项目覆盖。测试使用不存在的模型占位符，只检查命令进入会话时保存的内容，不生成模型回复。首次安装依赖需要网络。
 
 在 OpenCode 项目中使用当前检出：
 
