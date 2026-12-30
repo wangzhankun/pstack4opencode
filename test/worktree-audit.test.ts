@@ -63,6 +63,12 @@ test("worktree audit requires complete PR and session evidence", async (t) => {
     assert.equal(result.pr, "#5/merged");
     assert.equal(result.bucket, "safe");
   });
+  await t.test("an empty gh response cannot clear a truncated Origin list", () => {
+    fixture("origin", Array(1000).fill({ number: 5, status: "merged", headRef: "topic" }));
+    const result = audit();
+    fixture("origin", null);
+    assert.equal(result.bucket, "review");
+  });
   await t.test("an open PR holds the branch even with a closed PR and no session", () => {
     const result = audit([], [{ ...open, number: 4, state: "CLOSED" }, open]);
     assert.equal(result.pr, "#3/open");
