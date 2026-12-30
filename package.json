@@ -23,6 +23,7 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.ts test/*.test.mjs",
+    "test:opencode": "python3 scripts/test-opencode.py",
     "typecheck": "tsc --noEmit",
     "validate": "node scripts/validate.ts",
     "check": "npm run validate && npm run typecheck && npm test"
