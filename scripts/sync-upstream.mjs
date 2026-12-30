@@ -1,5 +1,6 @@
+import { isUtf8 } from 'node:buffer';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ function tree(repo, commit, paths) {
     if (!row) continue;
     const [mode, , oid] = row.slice(0, row.indexOf('\t')).split(' ');
     const path = row.slice(row.indexOf('\t') + 1);
-    if (!/^[a-zA-Z0-9_./-]+$/.test(path) || path.split('/').some(part => ['.', '..', ''].includes(part))) {
+    if (!/^[\p{L}\p{M}\p{N} _./()+-]+$/u.test(path) || path.split('/').some(part => ['.', '..', ''].includes(part))) {
       throw Error(`Unsupported upstream path: ${JSON.stringify(path)}`);
     }
     files.set(path, { mode, oid });
@@ -32,6 +33,29 @@ function destination(root, path) {
     if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error(`Local symlink: ${path}`);
   }
   return target;
+}
+
+function assertClean(root) {
+  if (git(root, 'status', '--porcelain').length) throw Error('Use a clean checkout for --apply');
+  return git(root, 'rev-parse', 'HEAD').toString().trim();
+}
+
+function replace(root, { path, bytes, executable, remove, previous }) {
+  const target = destination(root, path);
+  mkdirSync(dirname(target), { recursive: true });
+  const dir = mkdtempSync(join(dirname(target), '.pstack-sync-'));
+  try {
+    const stage = join(dir, 'new');
+    if (!remove) writeFileSync(stage, bytes, { mode: executable ? 0o755 : 0o644 });
+    const info = lstatSync(target, { throwIfNoEntry: false });
+    if (info ? !info.isFile() || !previous?.equals(readFileSync(target)) : previous) {
+      throw Error(`Destination changed during sync: ${path}`);
+    }
+    if (remove) rmSync(target);
+    else renameSync(stage, target);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function adapt(path, bytes) {
@@ -71,21 +95,25 @@ function planFile(root, dir, repo, name, before, after) {
   const target = destination(root, path);
   const info = lstatSync(target, { throwIfNoEntry: false });
   if (info && !info.isFile()) return { review: 'Local path is not a file' };
-  const current = info && readFileSync(target);
-  if (!before && current) return { review: 'Already exists locally' };
-  if (before && !current) return { review: 'Previously removed locally' };
+  const previous = info && readFileSync(target);
+  if (!before && previous) return { review: 'Already exists locally' };
+  if (before && !previous) return { review: 'Previously removed locally' };
+  const crlf = previous?.includes('\r\n') && isUtf8(previous) && /^i\/lf\s+w\/crlf\s/.test(git(root, 'ls-files', '--eol', '--', path).toString());
+  const current = crlf ? Buffer.from(previous.toString().replaceAll('\r\n', '\n')) : previous;
+  const localExecutable = info && (info.mode & 0o111) !== 0;
   const blob = entry => git(repo, 'cat-file', 'blob', entry.oid);
   const original = before && blob(before);
   if (!after) {
-    if (!current.equals(original) || path.endsWith('/SKILL.md') || path.startsWith('docs/guide/')) return { review: 'Check removal of adapted file, guide or skill' };
-    return { path, remove: true };
+    if (!current.equals(original) || localExecutable !== (before.mode === '100755') || path.endsWith('/SKILL.md') || path.startsWith('docs/guide/')) return { review: 'Check removal of adapted file, guide or skill' };
+    return { path, previous, remove: true };
   }
   const updated = blob(after);
   const next = adapt(path, updated);
   const bytes = before ? merge(dir, current, adapt(path, original), next) : next;
   if (!bytes) return { review: 'Three-way merge conflict, local file preserved' };
-  const executable = before && before.mode === after.mode ? (info.mode & 0o111) !== 0 : after.mode === '100755';
-  const change = { path, bytes, executable };
+  const executable = before && before.mode === after.mode ? localExecutable : after.mode === '100755';
+  const change = { path, previous, bytes, executable };
+  if (crlf && !bytes.includes(0) && isUtf8(bytes)) change.bytes = Buffer.from(bytes.toString().replaceAll(/(?<!\r)\n/g, '\r\n'));
   if (path.startsWith('automations/')) change.review = 'Verify opt-in behavior and external write permissions';
   if (path.startsWith('docs/guide/') && path.endsWith('.md')) change.review = 'Update the Chinese OpenCode guide';
   if (path.endsWith('.md') && !path.startsWith('docs/guide/')) {
@@ -99,10 +127,11 @@ function planFile(root, dir, repo, name, before, after) {
 }
 
 export function sync(root, { apply = false, remotes = {} } = {}) {
-  if (apply && git(root, 'status', '--porcelain').length) throw Error('Use a clean checkout for --apply');
+  const startingHead = apply && assertClean(root);
   if (lstatSync(join(root, 'upstream-review.json'), { throwIfNoEntry: false })) throw Error('Resolve upstream-review.json first');
   const lock = destination(root, 'upstream.json');
-  const pins = JSON.parse(readFileSync(lock, 'utf8'));
+  const previous = readFileSync(lock);
+  const pins = JSON.parse(previous.toString());
   const temp = mkdtempSync(join(tmpdir(), 'pstack-upstream-'));
   const changes = [];
   const review = {};
@@ -139,17 +168,10 @@ export function sync(root, { apply = false, remotes = {} } = {}) {
     if (!report.length) return '';
     if (Object.keys(review).length) report.unshift('Resolve `upstream-review.json` before merging. See `UPSTREAM.md`.', '');
     if (apply) {
-      for (const { path, bytes, executable, remove } of changes) {
-        const target = destination(root, path);
-        if (remove) rmSync(target);
-        else {
-          mkdirSync(dirname(target), { recursive: true });
-          writeFileSync(target, bytes);
-          chmodSync(target, executable ? 0o755 : 0o644);
-        }
-      }
-      if (Object.keys(review).length) writeFileSync(destination(root, 'upstream-review.json'), json(review), { flag: 'wx' });
-      writeFileSync(lock, json(pins));
+      if (assertClean(root) !== startingHead) throw Error('HEAD changed during sync');
+      for (const change of changes) replace(root, change);
+      if (Object.keys(review).length) replace(root, { path: 'upstream-review.json', bytes: json(review) });
+      replace(root, { path: 'upstream.json', previous, bytes: json(pins) });
     }
     return report.join('\n');
   } finally {
@@ -157,7 +179,7 @@ export function sync(root, { apply = false, remotes = {} } = {}) {
   }
 }
 
-if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 1 || args[0] !== '--apply')) throw Error('Usage: node scripts/sync-upstream.mjs [--apply]');
   const root = dirname(dirname(fileURLToPath(import.meta.url)));

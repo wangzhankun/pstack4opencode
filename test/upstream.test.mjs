@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +29,7 @@ function fixture(t) {
       git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'snapshot');
       return git('rev-parse', 'HEAD');
     };
-    return { cwd, write, commit, read: path => readFileSync(join(cwd, path), 'utf8'), url: pathToFileURL(cwd).href };
+    return { cwd, git, write, commit, read: path => readFileSync(join(cwd, path), 'utf8'), url: pathToFileURL(cwd).href };
   }
   const upstream = repo('source');
   const reference = repo('codex');
@@ -112,4 +112,55 @@ test('symlinks cannot redirect an upstream write', { skip: process.platform === 
   upstream.commit({ 'pstack/assets/link/escaped': 'no' });
   assert.throws(() => run(), /symlink/);
   assert.equal(existsSync(join(upstream.cwd, 'escaped')), false);
+});
+
+test('a local edit during the second fetch aborts the entire proposal before writing', t => {
+  const { upstream, reference, local } = fixture(t);
+  const pin = local.read('upstream.json');
+  upstream.commit({ 'pstack/assets/remove': 'new', 'pstack/assets/added': 'new' });
+  const remotes = {
+    official: upstream.url,
+    get reference() {
+      local.write('assets/remove', 'my edit');
+      return reference.url;
+    },
+  };
+  assert.throws(() => sync(local.cwd, { apply: true, remotes }), /clean checkout/);
+  assert.equal(local.read('assets/remove'), 'my edit');
+  assert.equal(local.read('upstream.json'), pin);
+  assert.equal(existsSync(join(local.cwd, 'assets/added')), false);
+});
+
+test('file and pin updates leave hard-linked copies unchanged', t => {
+  const { upstream, reference, run, local } = fixture(t);
+  const pin = local.read('upstream.json');
+  linkSync(join(local.cwd, 'assets/remove'), join(local.cwd, '../outside'));
+  linkSync(join(local.cwd, 'upstream.json'), join(local.cwd, '../pin'));
+  upstream.commit({ 'pstack/assets/remove': 'new', 'pstack/assets/使用 说明.md': 'updated' });
+  reference.commit({ 'tests/单元测试.md': 'reference' });
+  assert.match(run(), /单元测试/);
+  assert.equal(local.read('../outside'), 'original');
+  assert.equal(local.read('../pin'), pin);
+  assert.equal(local.read('assets/remove'), 'new');
+  assert.equal(local.read('assets/使用 说明.md'), 'updated');
+});
+
+test('CRLF worktrees preserve local lines without spurious merge conflicts', t => {
+  const { upstream, run, local } = fixture(t);
+  local.git('config', 'core.autocrlf', 'true');
+  local.write('skills/a/page.md', null);
+  local.git('checkout', '--', 'skills/a/page.md');
+  assert.match(local.read('skills/a/page.md'), /\r\n/);
+  upstream.commit({ 'pstack/skills/a/page.md': 'old\nline2\nline3\nline4\nnew\n' });
+  assert.doesNotMatch(run(), /conflict/);
+  assert.equal(local.read('skills/a/page.md'), 'local\r\nline2\r\nline3\r\nline4\r\nnew\r\n');
+});
+
+test('upstream removals preserve local executable changes', { skip: process.platform === 'win32' }, t => {
+  const { upstream, run, local } = fixture(t);
+  chmodSync(join(local.cwd, 'assets/remove'), 0o755);
+  local.commit({});
+  upstream.commit({ 'pstack/assets/remove': null });
+  assert.match(run(), /Check removal/);
+  assert.equal(local.read('assets/remove'), 'original');
 });
