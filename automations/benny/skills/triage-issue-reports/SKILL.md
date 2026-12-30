@@ -13,7 +13,7 @@ Read `.opencode/benny/configuration.yaml` in the target repository. Require sche
 
 ## OpenCode permissions
 
-Default to a dry run. If `dry_run` is true or the operator requests a dry run, use only supplied fixtures and local read-only evidence. Return a proposed verdict and tracker decision in OpenCode. Skip live tools, writes, delegation and waits. Mark simulated data and unknown checks. Stop on missing or invalid configuration.
+Default to a dry run. If `dry_run` is true or the operator requests a dry run, use only supplied fixtures and local read-only evidence. Allow placeholders for unused integrations only in this mode. Return a proposed verdict and tracker decision in OpenCode. Skip live tools, writes, delegation and waits. Mark simulated data and unknown checks. Stop on missing or invalid configuration.
 
 Live writes require `dry_run: false`, explicit user authorization for each action and destination, and matching OpenCode permissions. A trigger, configured tool or token grants nothing. Apply this to replies, pings, attachments, tracker changes, compensation and follow-ups. If the reply is unauthorized, keep the draft local and skip all writes. If tracker access is uncertain, stop without writing. With read-only tracker access, report proposed changes locally. Never disclose secrets or publish private evidence outside its approved audience.
 
