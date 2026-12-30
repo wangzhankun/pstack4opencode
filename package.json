@@ -28,7 +28,8 @@
     "test": "node --test test/*.test.ts test/*.test.mjs",
     "test:opencode": "python3 scripts/test-opencode.py",
     "typecheck": "tsc --noEmit",
-    "validate": "node scripts/validate.ts",
+    "validate": "node scripts/validate.ts && node scripts/check-guide.mjs",
+    "sync:upstream": "node scripts/sync-upstream.mjs",
     "check": "npm run validate && npm run typecheck && npm test"
   },
   "dependencies": {

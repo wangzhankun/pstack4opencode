@@ -119,6 +119,10 @@ node /path/to/pstack4opencode/skills/setup-pstack/scripts/check-models.mjs
 - worktree 审计需要 Bash、Python 3、OpenCode CLI 和 `origin` 或 `gh`。记录缺失、解析失败或达到查询条数上限时，PR 显示 `unknown` 或最近会话显示 `-`。这类工作树不会标为 `safe`。删除前仍须检查实际使用情况。
 - statechart 的形式化验证运行时见 [技能说明](skills/statechart/SKILL.md)。
 
+## 上游更新
+
+[Sync pstack](.github/workflows/sync-pstack.yml) 每周一北京时间 09:00 检查一次，支持手动运行。只有相关文件变化时才创建更新 PR，人工审核后合并。执行 `npm run sync:upstream` 可在本地只读预览。来源、冲突处理和验证方式见[同步说明](UPSTREAM.md)。
+
 ## 本地开发
 
 需要 Node.js 22.18 或更新版本：
@@ -130,7 +134,7 @@ npm run check
 
 `npm run check` 包括：
 
-1. 60 个技能、22 个 playbooks、2 个角色和命令目标的结构校验。
+1. 60 个技能、22 个 playbooks、2 个角色和命令目标的结构校验，以及指南链接、锚点、指令和 README 数量检查。
 2. Markdown 相对链接、技能引用、可执行位和 Codex 遗留检查。
 3. TypeScript 类型检查。
 4. Node 内置测试，包括模型配置、安装目录启动、工作树审计和 [22 个工作流场景](test/playbooks.md) 的完整性检查。Windows 跳过依赖 POSIX Bash 的审计测试。场景检查不执行模型任务。
