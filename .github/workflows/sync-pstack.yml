@@ -1,0 +1,74 @@
+name: Sync pstack
+
+on:
+  schedule:
+    - cron: '0 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-pstack
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      candidate: ${{ steps.publish.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compare pinned sources and prepare a proposal
+        run: |
+          node scripts/sync-upstream.mjs --apply > "$RUNNER_TEMP/report.md"
+          if [[ -s "$RUNNER_TEMP/report.md" ]]; then
+            cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No pstack changes.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Open one review PR without overwriting ongoing reviews
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          report="$RUNNER_TEMP/report.md"
+          [[ -s "$report" ]] || exit 0
+          existing=$(gh pr list --state open --base main --limit 500 --json headRefName,url,isCrossRepository --jq '.[] | select(.isCrossRepository == false and (.headRefName | startswith("sync/pstack-"))) | .url')
+          if [[ -n "$existing" ]]; then
+            echo "Pending review at $existing. New changes will be reconsidered after it closes." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="sync/pstack-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'chore(upstream): sync pstack sources for OpenCode review'
+          git -c credential.helper='!gh auth git-credential' push origin "HEAD:refs/heads/$branch"
+          {
+            echo 'Review the upstream diff, OpenCode changes and any manual checks before merging.'
+            echo "[Candidate CI and full report]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            head -c 50000 "$report"
+          } > "$RUNNER_TEMP/pr.md"
+          gh pr create --base main --head "$branch" --title 'chore(upstream): sync pstack for OpenCode' --body-file "$RUNNER_TEMP/pr.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: propose
+    if: needs.propose.outputs.candidate != ''
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    with:
+      candidate: ${{ needs.propose.outputs.candidate }}

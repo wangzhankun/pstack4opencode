@@ -3,6 +3,11 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call:
+    inputs:
+      candidate:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -31,10 +37,12 @@ jobs:
         node: ["22.18.0", "24"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
       - run: npm ci
       - run: npm run check
 
@@ -47,10 +55,12 @@ jobs:
         opencode: ["2.6.7", "2.7.0"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-          cache: npm
       - run: |
           npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts "@opencode/cli-linux-x64@${{ matrix.opencode }}"
           echo "$RUNNER_TEMP/cli/node_modules/@opencode/cli-linux-x64/bin" >> "$GITHUB_PATH"
@@ -61,6 +71,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
