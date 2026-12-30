@@ -37,12 +37,13 @@ export async function registerCommands(
         name: command.name,
         description: command.description,
         execute: async ({ sessionID, prompt, delivery }) => {
-          const skills = (prompt.skills ?? []).filter((skill) => skill.id !== command.skill);
+          const skills = prompt.skills ?? [];
+          const target = skills.find((skill) => skill.id === command.skill) ?? { id: Skill.ID.make(command.skill) };
           await context.session.prompt({
             ...prompt,
             sessionID,
-            text: prompt.text.trim() || command.emptyPrompt,
-            skills: [...skills, { id: Skill.ID.make(command.skill) }],
+            text: prompt.text.trim() ? prompt.text : command.emptyPrompt,
+            skills: [...skills.filter((skill) => skill.id !== command.skill), target],
             delivery,
           });
         },
