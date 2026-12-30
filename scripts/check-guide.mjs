@@ -43,7 +43,6 @@ function checkLinks(root, file, text, errors) {
   for (const [, quoted, plain] of prose(text).matchAll(links)) {
     const href = quoted ?? plain;
     if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href)) continue;
-    if (file === join("docs/guide/01-setup.md") && href === "../harness/claude-code.md") continue;
     const [path, fragment] = href.split("#");
     const target = path ? resolve(root, dirname(file), decodeURIComponent(path.split("?")[0])) : join(root, file);
     const local = relative(root, target);
@@ -77,7 +76,7 @@ export function checkGuide(root) {
   const localized = files("docs/guide/zh/**/*.md");
   const index = join("docs/guide/zh/README.md");
   const help = join("skills/poteto-help/SKILL.md");
-  const adapted = ["README.md", "OPENCODE.md", "UPSTREAM.md", ...localized, ...files("skills/poteto-help/**/*.md")];
+  const adapted = ["README.md", "OPENCODE.md", "UPSTREAM.md", ...localized, ...files("docs/harness/*.md"), ...files("skills/poteto-help/**/*.md")];
   for (const file of [...originals, ...adapted]) {
     const text = read(file);
     if (adapted.includes(file)) {

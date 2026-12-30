@@ -28,6 +28,7 @@ function fixture(t) {
   write("skills/poteto-help/SKILL.md", "[指南](../../docs/guide/zh/README.md)");
   write("docs/guide/README.md", "[Start](01-setup.md)");
   write("docs/guide/01-setup.md", "[Adapter](../harness/claude-code.md)\n![Guide](images/a.jpg)");
+  write("docs/harness/claude-code.md", "[OpenCode](../../OPENCODE.md)");
   write("docs/guide/images/a.jpg");
   write("docs/guide/zh/README.md", "[安装](01-setup.md#安装)\n[历史](../../../OPENCODE.md#session-history)");
   write("docs/guide/zh/01-setup.md", "## 安装\n[返回](README.md)\n```text\n[example](missing.md)\n```");
@@ -38,11 +39,11 @@ test("checks the installed guide and README against the plugin", () => {
   assert.deepEqual(checkGuide(join(import.meta.dirname, "..")), []);
 });
 
-test("accepts Chinese anchors and permits the upstream adapter link only in the original setup chapter", (t) => {
+test("accepts Chinese anchors and checks the original setup chapter's adapter link", (t) => {
   const { write, check } = fixture(t);
   assert.equal(check(), "");
-  write("docs/guide/zh/01-setup.md", "## 安装\n[Adapter](../../harness/claude-code.md)");
-  assert.match(check(), /claude-code\.md/);
+  write("docs/guide/01-setup.md", "[Adapter](../harness/missing.md)");
+  assert.match(check(), /missing\.md/);
 });
 
 test("reports broken images, chapters and fragments across the guide, help and README", (t) => {

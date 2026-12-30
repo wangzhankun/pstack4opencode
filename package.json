@@ -17,6 +17,7 @@
     "agents",
     "assets",
     "docs/guide",
+    "docs/harness/claude-code.md",
     "automations/benny",
     "upstream.json",
     "OPENCODE.md",

@@ -21,6 +21,7 @@ test("npm package contains runtime resources but no nested node_modules", async 
   assert.ok(paths.has("OPENCODE.md"));
   for (const file of [
     "docs/guide/README.md",
+    "docs/harness/claude-code.md",
     "docs/guide/zh/README.md",
     "automations/benny/FOR_AGENTS.md",
     "automations/benny/skills/setup-benny/SKILL.md",
