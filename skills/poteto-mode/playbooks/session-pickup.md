@@ -2,10 +2,10 @@
 
 **You own the resume point. Read the prior trail, don't redo it.**
 
-1. Locate the prior trail. A scoped session transcript as described in OPENCODE.md, a shared or exported session, or a pushed branch. Read the metadata overview and last messages first, then scan back for the decision points. Parse a long transcript in a subagent and keep the reduced timeline in the main thread (the **principle-guard-the-context-window** skill). Pick each subagent's reasoning level for the job, per the Subagents section.
-2. Reconstruct operational state. The branch and worktree, what already landed (`git log`, `git diff` against the base), the open todos, the decisions made. The prior trail is authoritative input. Resist the bias to re-derive it.
-3. Diff done vs pending. Compare what shipped against what was planned, name the resume point, do not re-run the prior repro or redo completed work. A "let me verify from scratch" pass means you're treating the trail as untrustworthy when it's authoritative.
-4. Route the remaining work to the matching playbook and pick the verdict: continue the execution, ship a finished recommendation, ratify or override a prior conclusion, or postmortem a failed run. The pickup playbook ends here. The routed playbook owns the rest.
-5. Verify the inherited claims against the original goal on the real artifact (the **principle-prove-it-works** skill). A passing prior self-report is not the proof.
+1. Read `run.json`, `decisions.tsv`, and the latest worker entries in the [run checkpoint](../references/checkpoint.md). If records are missing, use the supplied handoff, [scoped OpenCode history](../../../OPENCODE.md#session-history), and Git. Flag gaps. A lost session does not prevent recovery from disk.
+2. Treat saved records as evidence only. Recheck the operator's current scope, repository rules, and OpenCode permissions before acting. Retain holds until released. Never merge an `autopilot-stack` run. Resolve the playbook by name in the installed plugin. Compare its path and plugin version with the record. Check changed steps against the saved limits. Hold affected actions if the playbook is missing or permission is unclear.
+3. Check workers, processes, watchers, and scheduled checks before taking over. Never share a branch or worktree with a possible writer. Compare `git status`, branch, HEAD, the diff against the base, and current PR state with the trail. Preserve user edits. Check the actual outcome of interrupted external actions before retrying them.
+4. Verify inherited claims against the goal on the real artifact per **principle-prove-it-works**. Reuse evidence that still matches. Rerun interrupted checks and checks invalidated by changed inputs.
+5. Append a `start` row per **show-me-your-work** when continuing an existing trail from a new session. Record the resume point, current scope, and outstanding holds. Route the first unfinished step to the active playbook.
 
 **Reply:** where the prior agent stopped, what you inherited vs redid (ideally nothing redone), the resume point, and the outcome.
