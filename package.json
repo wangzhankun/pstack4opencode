@@ -22,7 +22,7 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "node --test test/*.test.ts test/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "validate": "node scripts/validate.ts",
     "check": "npm run validate && npm run typecheck && npm test"
