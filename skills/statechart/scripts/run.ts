@@ -1,5 +1,4 @@
 import { Buffer } from "node:buffer";
-import { type ChildProcess, execFile, type ExecFileException, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -39,6 +38,7 @@ import {
 } from "./ir.ts";
 import { addPast, deadEnds, finder, lasso, mark } from "./passes/annotate.ts";
 import { pathGraph } from "./passes/paths.ts";
+import { runChild, runToFiles } from "./subprocess.ts";
 
 export function* fileLines(file: string) {
   const fd = fs.openSync(file, "r");
@@ -69,29 +69,6 @@ const TLC_TOOL =
 const JAVA_TOOL = "java@temurin-25";
 export const PINNED_FLAGS = ["-workers", "1", "-fp", "0", "-lncheck", "final"];
 const SANY_ERRORS = /^\*\*\* ?(?:Errors|Abort messages|Parse Error)/m;
-
-type ChildResult = {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-  error: ExecFileException | undefined;
-};
-
-const runChild = (file: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) =>
-  new Promise<ChildResult>((resolve) => {
-    execFile(
-      file,
-      args,
-      { encoding: "utf8", maxBuffer: 1 << 30, windowsHide: true, ...options },
-      (error, stdout, stderr) =>
-        resolve({
-          status: error ? (typeof error.code === "number" ? error.code : null) : 0,
-          stdout,
-          stderr,
-          error: typeof error?.code === "string" ? error : undefined,
-        }),
-    );
-  });
 
 export const messageOf = (error: unknown) =>
   typeof error === "object" &&
@@ -151,43 +128,11 @@ type FileResult = {
   error: Error | undefined;
 };
 
-const runToFiles = (
-  file: string,
-  args: string[],
-  { out, ...options }: { out: string; cwd: string; env: NodeJS.ProcessEnv },
-) =>
-  new Promise<FileResult>((resolve) => {
-    const files = [`${out}.stdout`, `${out}.stderr`];
-    const fds: number[] = [];
-    for (const f of files) fds.push(fs.openSync(f, "w"));
-    let child: ChildProcess;
-    try {
-      child = spawn(file, args, { ...options, stdio: ["ignore", ...fds], windowsHide: true });
-    } finally {
-      for (const fd of fds) fs.closeSync(fd);
-    }
-    let error: Error | undefined;
-    const settle = (code: number | null) =>
-      resolve({
-        status: error ? null : code,
-        stdout: files[0],
-        output: joined(files),
-        error,
-      });
-    child.on("error", (e) => {
-      error = e;
-      if (child.pid === undefined) settle(null);
-    });
-    child.on("close", (code) => {
-      if (child.pid !== undefined) settle(code);
-    });
-  });
-
 async function findTlc(cwd: string) {
   const { TLA2TOOLS, JAVA } = process.env;
   if (TLA2TOOLS) return { jar: TLA2TOOLS, java: JAVA || "java" };
   const mise = (...args: string[]) =>
-    runChild("mise", args, { cwd, env: { ...process.env, MISE_CEILING_PATHS: cwd } });
+    runChild({ file: "mise", args, cwd, env: { ...process.env, MISE_CEILING_PATHS: cwd } });
   const where = () =>
     Promise.all([mise("where", TLC_TOOL), mise("which", "java", "--tool", JAVA_TOOL)]);
   let found = await where();
@@ -282,12 +227,12 @@ export async function check(specFile: string, configFile: string): Promise<Check
       fs.writeFileSync(path.join(dir, `${name}.cfg`), configText(sections, extra));
       return [`-metadir`, path.join(dir, `meta-${name}`), "-config", path.join(dir, `${name}.cfg`)];
     };
-    const runJava = (name: string, main: string, args: string[], jvm: string[] = []) => {
+    const runJava = async (name: string, main: string, args: string[], jvm: string[] = []) => {
       const tmp = path.join(dir, `tmp-${name}`);
       fs.mkdirSync(tmp);
-      return runToFiles(
-        tlc.java,
-        [
+      const { status, error, files } = await runToFiles({
+        file: tlc.java,
+        args: [
           `-Djava.io.tmpdir=${tmp}`,
           `-DTLA-Library=${folder}`,
           "-Dstdout.encoding=UTF-8",
@@ -298,12 +243,11 @@ export async function check(specFile: string, configFile: string): Promise<Check
           main,
           ...args,
         ],
-        {
-          cwd: dir,
-          out: path.join(dir, name),
-          env: process.platform === "darwin" ? process.env : { ...process.env, LC_ALL: "C.UTF-8" },
-        },
-      );
+        cwd: dir,
+        out: path.join(dir, name),
+        env: process.platform === "darwin" ? process.env : { ...process.env, LC_ALL: "C.UTF-8" },
+      });
+      return { status, error, stdout: files[0], output: joined(files) };
     };
     const xml = await runJava(
       "sany",
@@ -427,7 +371,7 @@ export async function check(specFile: string, configFile: string): Promise<Check
       states: judged.states,
       messages: messagesOf(judged.first.output),
       rules: checked,
-    };
+    } satisfies Partial<CheckResult>;
     if (judged.states.distinct <= CHART_STATES) {
       const tag = `chart-${randomBytes(16).toString("hex")}`;
       fs.writeFileSync(path.join(dir, "ChartRun.tla"), chartRun(spec, tag));

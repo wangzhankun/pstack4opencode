@@ -1,0 +1,15 @@
+---
+name: pstack-<skill>-local
+description: "Apply local rules to pstack's <skill> workflow when the user selects @pstack-<skill>-local."
+metadata:
+  opencode/autoinvoke: false
+---
+
+Load `pstack-<skill>` with the OpenCode skill tool. Confirm its base directory belongs to the active `pstack4opencode` plugin.
+If the directory is unclear, run this extension's `scripts/base.mjs` with Node from the project. Use the script's absolute path.
+If the skill is unavailable or an override hides the bundled skill, report the missing dependency and stop.
+
+Name this local entry and the loaded base path in your first update. Resolve the base skill's files from its own directory. Keep the installed plugin read-only.
+Apply these local rules within the user's authorization.
+
+<instructions>

@@ -352,15 +352,28 @@ function gridCase(n: number) {
 function sleepyJava(fakes: string) {
   const java = path.join(fakes, "java.mjs");
   const pidFile = path.join(fakes, "java.pid");
+  const workerFile = path.join(fakes, "worker.pid");
   fs.writeFileSync(
     java,
     `#!/usr/bin/env node\nimport fs from "node:fs";\n` +
       `process.on("SIGTERM", () => {});\n` +
+      `fs.writeFileSync(${JSON.stringify(workerFile)}, String(process.ppid));\n` +
       `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n` +
       `setTimeout(() => {}, 60_000);\n`,
     { mode: 0o755 },
   );
-  return { java, pidFile };
+  return { java, pidFile, workerFile };
+}
+
+async function waitForPid(child: ReturnType<typeof startCommand>, file: string) {
+  const deadline = Date.now() + 15_000;
+  while (child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
+    const pid = fs.existsSync(file) && Number(read(file));
+    if (pid && Number.isSafeInteger(pid) && pid > 1) return pid;
+    await sleep(20);
+  }
+  child.kill("SIGKILL");
+  assert.fail(`The command did not write a valid PID to ${file}.`);
 }
 
 test(
@@ -373,10 +386,10 @@ test(
     const { java, pidFile } = sleepyJava(fakes);
     const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
     const exited = once(child, "exit");
-    while (!fs.existsSync(pidFile)) await sleep(20);
+    const pid = await waitForPid(child, pidFile);
     child.kill("SIGKILL");
     await exited;
-    await assertGone(Number(read(pidFile)));
+    await assertGone(pid);
     await assertEmpty(parent);
     await assertEmpty(tmpdir);
   },
@@ -406,11 +419,11 @@ test(
     );
     const child = startCommand(dir, parent, { tmpdir });
     const exited = once(child, "exit");
-    while (!fs.existsSync(drawing) || !read(drawing)) await sleep(20);
+    const pid = await waitForPid(child, drawing);
     child.kill("SIGKILL");
     await exited;
     fs.writeFileSync(release, "");
-    await assertGone(-Number(read(drawing)));
+    await assertGone(-pid);
     await assertEmpty(parent);
     await assertEmpty(tmpdir);
   },
@@ -422,14 +435,12 @@ test(
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
-    const { java, pidFile } = sleepyJava(fakes);
+    const { java, workerFile } = sleepyJava(fakes);
     const child = startCommand(path.join(corpus, "DieHard"), parent, { java });
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
     const closed = once(child, "close");
-    while (!fs.existsSync(pidFile) || !read(pidFile)) await sleep(20);
-    const ps = spawnSync("ps", ["-o", "ppid=", "-p", read(pidFile)], { encoding: "utf8" });
-    process.kill(Number(ps.stdout), "SIGKILL");
+    process.kill(await waitForPid(child, workerFile), "SIGKILL");
     const [status] = await closed;
     assert.equal(stderr, "SIGKILL killed the check, so the command wrote nothing.\n");
     assert.equal(status, 2);
@@ -457,8 +468,8 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(
     `${signal} while the view draws the chart stops the command, and it writes nothing`,
     { timeout: 60_000 },
-    () =>
-      signalWhile(signal, (fakes) => {
+    async () => {
+      await signalWhile(signal, (fakes) => {
         const drawing = path.join(fakes, "drawing");
         const dir = copyCase("Login", (d) =>
           fs.writeFileSync(
@@ -474,14 +485,15 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
           ),
         );
         return { dir, reached: () => fs.existsSync(drawing) };
-      }),
+      });
+    },
   );
 
   test(
     `${signal} while the command writes its files stops it, and it writes nothing`,
     { timeout: 60_000 },
-    () =>
-      signalWhile(signal, () => ({
+    async () => {
+      await signalWhile(signal, () => ({
         dir: gridCase(150),
         reached: (parent) => {
           for (const f of fs.readdirSync(parent, { recursive: true, encoding: "utf8" }))
@@ -492,7 +504,8 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
               return true;
           return false;
         },
-      })),
+      }));
+    },
   );
 }
 
@@ -516,8 +529,9 @@ fs.open(dot, "w", (error, fd) => {
 import { spawn, spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
 const dot = args[args.indexOf("-dump") + 2] + ".dot";
-spawnSync("mkfifo", [dot]);
 const command = spawnSync("ps", ["-o", "ppid=", "-p", String(process.ppid)], { encoding: "utf8" }).stdout.trim();
+if (!Number.isSafeInteger(Number(command)) || Number(command) <= 1) throw new Error("Missing command PID");
+spawnSync("mkfifo", [dot]);
 spawn(process.execPath, ["-e", ${JSON.stringify(sendWhileRead)}, dot, command, ${JSON.stringify(signal)}, ${JSON.stringify(path.join(corpus, "Login", "graph.dot"))}], { detached: true, stdio: "ignore" }).unref();
 `,
       { mode: 0o755 },

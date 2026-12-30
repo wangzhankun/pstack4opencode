@@ -3,6 +3,7 @@
 **You own the merge frontier. Declare a mode, clear one PR at a time, stop where the human's call begins.**
 
 - Declare the mode in your first line, before any poll. Modes: `drive` loops to merge-ready, `threads-only` touches only review threads, `check` is one status pass and a report.
+- In `drive`, use the [run checkpoint](../references/checkpoint.md). Before waiting, record the PR, head, open threads, and pending checks. After an interruption, use [Session pickup](session-pickup.md) before restarting a watcher.
 - Use `gh` by default, or `origin pr` when Origin's CLI resolves the repository. Never require Graphite (`gt`). On Origin, use `origin pr view <pr> --checks` for one pass and `origin pr checks <pr> --watch` to wait for CI.
 - On GitHub with Bun, run `scripts/watch-pr/watch-pr --pr <pr> --status-only` for `check`. For `drive`, run `scripts/watch-pr/watch-pr --pr <pr>`. [Without Bun, use GitHub CLI](#github-without-bun).
 - Never rebase, retarget, or force-push. Report a conflict or a stale base with the branch that needs the rebase, and stop.

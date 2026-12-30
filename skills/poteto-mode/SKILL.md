@@ -27,7 +27,7 @@ The remaining triggers live only here:
 - A number you measured → **benchmark-checklist**.
 - PR status → **Babysit**. Landing a green stack → **Shipping**.
 - Bot review comments → judge each on its merits.
-- Long or unattended work → **show-me-your-work**.
+- Long or unattended work → create a [run checkpoint](references/checkpoint.md) before starting. Keep its trail per **show-me-your-work**. After an interruption, follow [Session pickup](playbooks/session-pickup.md).
 
 ## Principles
 

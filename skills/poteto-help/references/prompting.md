@@ -37,15 +37,14 @@ A prompt states the intent and the check for done. The playbook supplies the ste
 
 ## Before stepping away
 
-- Say "im going to bed" or "im stepping away" so the agent stops asking.
-- Write done as checks every iteration can run, and give repeat checks that predicate.
+- State how long the agent can work and which checks end the run.
 - Ask for a fresh worktree off a named base.
-- Pre-answer what the agent would stop for, such as "don't ask me before committing".
-- Ask for a decision log to audit later.
+- State whether local commits, pushes, PRs or merges are authorized.
+- Keep the absolute path to the [run checkpoint](../../poteto-mode/references/checkpoint.md) for recovery.
 - Give an exit: "if you're truly stuck after a few hours, stop and write up why".
 
 ## Steer in one line
 
 - Restate the goal: "i said the goal is to repro. i did not ask for a fix yet."
 - Name the principle: "apply prove it works. show me the real output, not the build log."
-- A principle name works because the agent already read the rule. Its reply names the decision the rule changed.
+- Use the [principle index](../../../docs/guide/zh/08-principles.md) to find the rule. Ask which decision it changed.

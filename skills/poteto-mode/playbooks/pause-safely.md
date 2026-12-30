@@ -2,9 +2,8 @@
 
 **You own a clean stop. Leave a checkpoint a cold-start agent can resume from.** This is explicit only. On "keep going", "going to bed, keep going", or "don't stop", do not pause.
 
-1. Stop at a safe boundary. Finish the current atomic step or back out of it. Start nothing new, and tell any running subagents to stop and report where they are.
-2. Take no irreversible action to pause. No PR and no push unless you already had one out.
-3. Make the work durable. Commit uncommitted edits as one clear `wip:` commit on the current branch so nothing is lost. If the tree is broken, say so in the commit body in one line.
-4. Write the resume note off-context. Capture intent, what you were doing, progress and what's verified, current state, next steps, key files, and gotchas. For the compaction trigger write it to a file like `/tmp/<slug>-resume.md`. If a show-me-your-work trail exists, point at it instead of duplicating it.
+1. Stop new work and polls. Tell running workers to stop. Check which workers, processes, and scheduled checks have stopped. Flag possible writers.
+2. Preserve the working tree and index. A pause alone grants no permission to commit, publish, push, or discard edits. If the operator requests a checkpoint commit, include only your changes.
+3. Append the hold to the [run checkpoint](../references/checkpoint.md). Create one for the active playbook if missing. Record dirty paths, the verified head, outstanding processes, evidence, and the first safe action on resume. For a disposable checkout, preserve your own edits in authorized persistent storage and report any work at risk.
 
-**Reply:** where you are in the loop, what's on disk versus still in your head (paths, no diff dumps), the commits you made and whether the tree is clean, and the first action on resume. This is a pause, not a final report.
+**Reply:** where you stopped, the absolute checkpoint path, commits and uncommitted edits, possible writers, and the first action on resume.

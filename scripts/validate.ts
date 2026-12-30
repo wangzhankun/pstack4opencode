@@ -1,4 +1,5 @@
 import { readdir, readFile, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadAgents } from "../src/agents.ts";
@@ -25,6 +26,7 @@ async function markdownFiles(directory: string): Promise<string[]> {
   return result;
 }
 
+check(!existsSync(path.join(root, "upstream-review.json")), "Resolve upstream-review.json before merging. See UPSTREAM.md");
 check(skills.length === 60, `Expected 60 skills, found ${skills.length}`);
 check(agents.length === 2, `Expected 2 agents, found ${agents.length}`);
 const playbooks = await readdir(path.join(root, "skills", "poteto-mode", "playbooks"));
