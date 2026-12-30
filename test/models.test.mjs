@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { resolveModels } from "../skills/setup-pstack/scripts/check-models.mjs";
+import { resolveModels } from "../skills/setup-pstack/scripts/models.mjs";
 
 const catalog = [
   { providerID: "demo", id: "vendor/model", enabled: true, variants: [{ id: "high" }] },
