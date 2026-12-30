@@ -16,7 +16,20 @@ Use OpenCode subagents when permitted and available. Use only parameters the cur
 
 Subagents run in the background with fresh context and report when they become idle. Wait for their results instead of polling their sessions, review every report, and verify the combined work. Resume an existing subagent only when its retained state is useful; otherwise provide a fresh agent with the original brief, later directives, and prior report. Without delegation, perform the phases locally and disclose any missing independent check or model comparison.
 
-Inherit the session model by default. For delegated work read `pstack-models.json` in the OpenCode global configuration directory if present. Respect `XDG_CONFIG_HOME` when locating that directory; the usual Linux path is `~/.config/opencode/pstack-models.json`. Supported role keys are `feature`, `refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `judgment and prose`, `swarm workers`, `arena runners`, `arena cross-judge pool`, and `interrogate reviewers`. The last three roles contain arrays of preferences; the other roles contain one preference. Each preference may contain optional `model` and `variant` strings. Write `model` as `provider/model` or `provider/model#variant`. A separate `variant` requires `model` and must agree with any `#variant` already present in that string. Apply a role preference only when the current delegation tool supports model selection and the requested model is available. A preference the user set through `setup-pstack` is explicit authorization to select that model for later pstack delegations; do not infer or select unconfigured models. For a panel prefer different available models. With one model use independent briefs and identify the shared model. If the goal requires distinct models, report any missing comparison.
+Inherit the session model and variant by omitting `model`. Only select another model or variant when the tool permits it and the user explicitly chose it for the task or configured it for that role. A current request takes precedence. Never infer a choice from cost, speed, or a request for diversity.
+
+Read `pstack-models.json` in the OpenCode global config directory if present. Respect `XDG_CONFIG_HOME`, which defaults to `~/.config` on Linux. Follow [setup-pstack](skills/setup-pstack/SKILL.md) for the format and catalog check. Use the first matching row for each delegate.
+
+| Task | Preference |
+| --- | --- |
+| Interrogate reviewers | `interrogate reviewers` |
+| Arena or Eval participants | `arena runners` |
+| Arena or Eval judges | `arena cross-judge pool` |
+| Verification, mechanical edits and other swarm workers | `swarm workers` |
+| Implementation requiring design decisions | `feature`, `refactoring`, `bug-fix`, `perf-issue` or `hillclimb` according to the playbook |
+| Other single delegates | `judgment and prose` |
+
+Panel roles use ordered arrays. A missing role, slot or empty preference inherits the parent settings. Report invalid or unavailable choices and any tool restriction before continuing with inherited settings. Never substitute an unrequested model. Record actual models and variants when known. Label independent runs on one model as such. When distinct models are required, mark missing comparisons unverified.
 
 ## Session history
 

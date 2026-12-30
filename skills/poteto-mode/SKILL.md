@@ -84,7 +84,7 @@ The main conversation owns the playbook and reviews every result. Follow [OpenCo
 
 OpenCode subagents run in the background with fresh context and report back on their own when they go idle, and again after each later round of work. The report is the result. Wait for it, then verify the work it describes against the real diff or artifact before you build on it or reply. Never poll a subagent for its state, and never pass off a result that has not arrived.
 
-A subagent inherits the parent session's model and variant unless a stored preference names another. Preferences live in `pstack-models.json` in the OpenCode global config directory, and [OPENCODE.md](../../OPENCODE.md#delegation) owns reading them. Use the playbook filename without its extension for implementation model preferences, `swarm workers` for verification and mechanical edits, and `judgment and prose` for other single delegates. Use the respective panel settings for arena and interrogate. A reasoning level is a model's variant in `provider/model#variant`, so pick each subagent's reasoning level for the job from what its model offers. Verify the diff and summarize the work yourself.
+Follow the [OpenCode delegation table](../../OPENCODE.md#delegation) for every model and reasoning level choice in a skill or playbook. Inherit both by default. A request to pick a reasoning level means to use the authorized variant for that role. Verify the diff and summarize the work yourself.
 
 Waits belong to something that reports back. An external watcher such as `scripts/watch-pr/watch-pr` polls the forge itself, and a scheduled check, such as an OpenCode automation, sends this session a prompt when due. Wait for either to report instead of re-checking by hand.
 
