@@ -13,7 +13,8 @@ const pack = join(root, "automations/benny");
 const read = file => readFileSync(join(pack, file), "utf8");
 const config = parse(read("templates/configuration.example.yaml"));
 const workflows = { triage: "triage-issue-reports", reproduce: "reproduce-and-fix-issues" };
-const setup = read("skills/setup-benny/SKILL.md");
+const markdown = file => read(file).replaceAll("\r\n", "\n");
+const setup = markdown("skills/setup-benny/SKILL.md");
 
 test("Benny ships in dry-run mode with thread-only replies and draft-only fixes", () => {
   assert.equal(config.dry_run, true);
@@ -60,7 +61,7 @@ function repository(t) {
 }
 
 function install(target, ...args) {
-  const [, code] = read("FOR_AGENTS.md").match(/<<'JS'\n([\s\S]*?)\nJS\n/);
+  const [, code] = markdown("FOR_AGENTS.md").match(/<<'JS'\n([\s\S]*?)\nJS\n/);
   return spawnSync(process.execPath, ["--input-type=module", "-", pack, target, ...args], {
     input: code, encoding: "utf8",
   });
@@ -114,7 +115,7 @@ test("setup refuses a linked destination outside the target checkout", t => {
   assert.deepEqual(readdirSync(outside), [".git"]);
 });
 
-const [sample, verdicts] = [...read("README.md").matchAll(/```json\n([\s\S]*?)\n```/g)].map(m => JSON.parse(m[1]));
+const [sample, verdicts] = [...markdown("README.md").matchAll(/```json\n([\s\S]*?)\n```/g)].map(m => JSON.parse(m[1]));
 const dispatch = new Function("input", setup.match(/```js\n([\s\S]*?)\n```/)[1]);
 const event = (workflow, data) => dispatch({ args: { channel: config.slack.source_channel_id, workflow }, event: { data } });
 
