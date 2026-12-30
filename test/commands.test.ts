@@ -7,7 +7,7 @@ interface RecordedCommand {
   name: string;
   description?: string;
   execute: (input: {
-    sessionID: never;
+    sessionID: string;
     prompt: {
       text: string;
       skills?: Array<{ id: string; mention?: { start: number; end: number; text: string } }>;
@@ -52,7 +52,7 @@ test("registers the three documented pstack commands", async () => {
 test("commands preserve arguments and attachments while selecting exactly one target skill", async () => {
   const { commands, prompts } = await commandFixture();
   await commands[0].execute({
-    sessionID: "ses_test" as never,
+    sessionID: "ses_test",
     prompt: {
       text: "Fix the flaky test",
       files: [{ uri: "file:///repo/test.ts" }],
@@ -73,8 +73,8 @@ test("nonempty commands retain whitespace and the selected skill's mention", asy
   const mention = { start: 3, end: 22, text: "@pstack-poteto-mode" };
   const skill = { id: "pstack-poteto-mode", mention };
   await commands[0].execute({
-    sessionID: "ses_test" as never,
-    prompt: { text, skills: [skill] },
+    sessionID: "ses_test",
+    prompt: { text, skills: [{ id: skill.id }, skill] },
     delivery: "steer",
   });
   assert.equal(prompts[0].text, text);
@@ -84,7 +84,7 @@ test("nonempty commands retain whitespace and the selected skill's mention", asy
 test("an empty command gets an actionable default prompt", async () => {
   const { commands, prompts } = await commandFixture();
   await commands[1].execute({
-    sessionID: "ses_test" as never,
+    sessionID: "ses_test",
     prompt: { text: "  " },
     delivery: "steer",
   });
