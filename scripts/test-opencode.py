@@ -1,5 +1,3 @@
-"""Exercise the installed package in a private OpenCode service without model calls."""
-
 import json
 import os
 from pathlib import Path
@@ -110,6 +108,8 @@ def exercise(home, plugin):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("The integration test requires Python assertions. Disable optimization.")
     with TemporaryDirectory(prefix="pstack-") as folder:
         root = Path(folder).resolve()
         exercise(root / "home", install(root / "package"))
