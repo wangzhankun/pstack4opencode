@@ -1,7 +1,7 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runChild } from "../subprocess.ts";
 import { parseFacts } from "./frontends/facts.ts";
 import { type Facts, shortName, SUPPORTED_LEAN } from "./ir.ts";
 import {
@@ -10,91 +10,6 @@ import {
   parseLeanToolchain,
   platformKeyOf,
 } from "./toolchain.ts";
-
-type SpawnResult = {
-  status: number | null;
-  signal: NodeJS.Signals | null;
-  stdout: string;
-  stderr: string;
-  error: Error | undefined;
-};
-
-type RunChildInput = {
-  file: string;
-  args: string[];
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-  signal: AbortSignal | undefined;
-};
-
-function runChild(input: RunChildInput): Promise<SpawnResult> {
-  return new Promise<SpawnResult>((resolve) => {
-    if (input.signal?.aborted) {
-      resolve({
-        status: null,
-        signal: "SIGTERM",
-        stdout: "",
-        stderr: "",
-        error: new Error("aborted"),
-      });
-      return;
-    }
-    let child: ChildProcess;
-    try {
-      child = spawn(input.file, input.args, {
-        cwd: input.cwd,
-        env: input.env,
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-      });
-    } catch (error) {
-      resolve({
-        status: null,
-        signal: null,
-        stdout: "",
-        stderr: "",
-        error: error instanceof Error ? error : new Error(String(error)),
-      });
-      return;
-    }
-
-    const stdoutChunks: string[] = [];
-    const stderrChunks: string[] = [];
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => stdoutChunks.push(chunk));
-    child.stderr?.on("data", (chunk: string) => stderrChunks.push(chunk));
-
-    let error: Error | undefined;
-    let settled = false;
-
-    const onAbort = () => {
-      try {
-        child.kill("SIGKILL");
-      } catch {}
-    };
-    input.signal?.addEventListener("abort", onAbort, { once: true });
-
-    const finish = (status: number | null, signal: NodeJS.Signals | null) => {
-      if (settled) return;
-      settled = true;
-      input.signal?.removeEventListener("abort", onAbort);
-      resolve({
-        status,
-        signal,
-        stdout: stdoutChunks.join(""),
-        stderr: stderrChunks.join(""),
-        error,
-      });
-    };
-
-    child.on("error", (err) => {
-      error = err;
-      if (child.pid === undefined) finish(null, null);
-    });
-    child.on("close", (code, sig) => finish(code, sig));
-  });
-}
 
 type PackageRoot = {
   dir: string;

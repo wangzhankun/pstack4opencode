@@ -184,8 +184,15 @@ try {
     );
     janitor = spawn(
       process.execPath,
-      [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
-      { detached: true, stdio: ["pipe", "ignore", "ignore"] },
+      [
+        ...runtime,
+        path.join(import.meta.dirname, "janitor.ts"),
+        String(process.pid),
+        String(worker.pid),
+        stage,
+        tmp,
+      ],
+      { detached: true, stdio: process.platform === "win32" ? ["pipe", "ignore", "ignore"] : "ignore" },
     );
     const toJanitor = janitor.stdin;
     toJanitor?.on("error", () => {});
