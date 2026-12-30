@@ -80,6 +80,8 @@ Proceed with authorized work. Keep the user's scope and stop conditions througho
 
 ## Subagents
 
+For blinded Eval participants use the neutral role and isolation rules in [Eval](playbooks/eval.md) instead of the default playbook delegate. Keep the worker kickoff.
+
 The main conversation owns the playbook and reviews every result. Follow [OpenCode delegation](../../OPENCODE.md#delegation). Launch a playbook delegate as the `pstack-poteto-agent` agent, which carries ../../agents/poteto-agent.md as its prompt. Without that agent, brief a general subagent with the absolute paths to that file, worker.md and this skill. Routed workflows can specify another role. Only subagent-mode agents can be launched, and at the default nesting depth a subagent cannot start subagents, so at that depth the main conversation runs every fan-out.
 
 OpenCode subagents run in the background with fresh context and report back on their own when they go idle, and again after each later round of work. The report is the result. Wait for it, then verify the work it describes against the real diff or artifact before you build on it or reply. Never poll a subagent for its state, and never pass off a result that has not arrived.
